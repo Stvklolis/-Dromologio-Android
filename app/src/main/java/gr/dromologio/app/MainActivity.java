@@ -104,8 +104,52 @@ public class MainActivity extends Activity {
         for(SeekBar bar:bars)bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar v,int p,boolean u){update.run();}public void onStartTrackingTouch(SeekBar v){}public void onStopTrackingTouch(SeekBar v){}});
         new AlertDialog.Builder(this).setTitle("Προσαρμοσμένο χρώμα").setView(panel).setPositiveButton("Αποθήκευση",(d,w)->saveFolderColor(name,Color.rgb(bars[0].getProgress(),bars[1].getProgress(),bars[2].getProgress()),create,id)).setNegativeButton("Ακύρωση",null).show();
     }
-    private void stores(long folderId,String folder){base(folder,"Επιλέξτε κατάστημα");button("＋  Νέο κατάστημα",0xFF2563EB,()->input("Όνομα καταστήματος","Όνομα",n->{try{db.addStore(folderId,n);stores(folderId,folder);}catch(Exception e){toast("Το κατάστημα υπάρχει ήδη σε αυτόν τον φάκελο.");}}));Cursor c=db.query("SELECT id,name,latitude,longitude FROM stores WHERE folder_id=? ORDER BY name",new String[]{String.valueOf(folderId)});while(c.moveToNext()){long id=c.getLong(0);String name=c.getString(1);String coords=c.isNull(2)?"Δεν έχει αποθηκευτεί θέση":c.getDouble(2)+", "+c.getDouble(3);card(name,coords,()->movement(id,name,folder)); View last=root.getChildAt(root.getChildCount()-1); last.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Μετονομασία","Διαγραφή"},(d,w)->{if(w==0)input("Νέο όνομα καταστήματος",name,n->{try{db.renameStore(id,n);stores(folderId,folder);}catch(Exception e){toast("Το όνομα χρησιμοποιείται ήδη.");}});else new AlertDialog.Builder(this).setMessage("Να διαγραφεί το κατάστημα και οι καταγραφές του;").setPositiveButton("Διαγραφή",(x,y)->{db.deleteStore(id);stores(folderId,folder);}).setNegativeButton("Ακύρωση",null).show();}).show();return true;});}c.close();button("←  Φάκελοι",0xFF64748B,this::folders);}
-    private void movement(long id,String name,String folder){new AlertDialog.Builder(this).setTitle(name).setMessage("Επιλέξτε τύπο κίνησης\n"+dateFmt.format(new Date())).setPositiveButton("✈  Άφιξη",(d,w)->record(id,name,folder,"ΑΦΙΞΗ")).setNegativeButton("Αναχώρηση",(d,w)->record(id,name,folder,"ΑΝΑΧΩΡΗΣΗ")).setNeutralButton("Ακύρωση",null).show();}
+    private void stores(long folderId,String folder){
+        base(folder,"Επιλέξτε κατάστημα");
+        button("＋  Νέο κατάστημα",0xFF2563EB,()->input("Όνομα καταστήματος","Όνομα",n->chooseStoreColor(folderId,folder,n)));
+        Cursor c=db.query("SELECT id,name,latitude,longitude,color FROM stores WHERE folder_id=? ORDER BY name",new String[]{String.valueOf(folderId)});
+        while(c.moveToNext()){
+            long id=c.getLong(0);String name=c.getString(1);boolean has=!c.isNull(2)&&!c.isNull(3);double lat=has?c.getDouble(2):0d,lon=has?c.getDouble(3):0d;int color=c.getInt(4);
+            storeCard(id,name,folder,has,lat,lon,color);
+        }
+        c.close();button("←  Φάκελοι",0xFF64748B,this::folders);
+    }
+    private void chooseStoreColor(long folderId,String folder,String name){
+        final String[] labels={"Μπλε","Πράσινο","Μωβ","Πορτοκαλί","Τιρκουάζ","Ροζ","Κόκκινο","Πετρόλ","Κίτρινο","Γκρι"};
+        final int[] colors={0xFF2F6FED,0xFF0FA779,0xFF6254E8,0xFFF07818,0xFF0EA5B7,0xFFE13B8B,0xFFE04444,0xFF087F8C,0xFFE0A000,0xFF596579};
+        new AlertDialog.Builder(this).setTitle("Χρώμα καταστήματος").setItems(labels,(d,w)->{try{db.addStore(folderId,name,colors[w]);stores(folderId,folder);}catch(Exception e){toast("Το κατάστημα υπάρχει ήδη σε αυτόν τον φάκελο.");}}).setNegativeButton("Ακύρωση",null).show();
+    }
+    private void storeCard(long id,String name,String folder,boolean has,double lat,double lon,int color){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(12),dp(16),dp(12));box.setBackground(shape(color,18));
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.bottomMargin=dp(10);root.addView(box,bp);
+        TextView title=text("▣  "+name,17,true,Color.WHITE);box.addView(title);
+        TextView detail=text(folder+" · "+(has?"Θέση αποθηκευμένη":"Χωρίς θέση GPS"),12,false,0xFFF0F4FA);detail.setPadding(0,dp(4),0,dp(8));box.addView(detail);
+        title.setOnClickListener(v->openMaps(name,has,lat,lon));detail.setOnClickListener(v->openMaps(name,has,lat,lon));box.setOnClickListener(v->openMaps(name,has,lat,lon));
+        Button movement=new Button(this);movement.setText("Άφιξη / Αναχώρηση");movement.setAllCaps(false);movement.setTextColor(0xFF20242C);movement.setBackground(shape(Color.WHITE,14));box.addView(movement,new LinearLayout.LayoutParams(-1,dp(46)));movement.setOnClickListener(v->movement(id,name,folder));
+        box.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Αλλαγή χρώματος","Μετονομασία","Διαγραφή"},(d,w)->{if(w==0)chooseExistingStoreColor(id,name,folder);else if(w==1)input("Νέο όνομα καταστήματος",name,n->{try{db.renameStore(id,n);stores(currentFolderId,currentFolderName);}catch(Exception e){toast("Το όνομα χρησιμοποιείται ήδη.");}});else new AlertDialog.Builder(this).setMessage("Να διαγραφεί το κατάστημα και οι καταγραφές του;").setPositiveButton("Διαγραφή",(x,y)->{db.deleteStore(id);stores(currentFolderId,currentFolderName);}).setNegativeButton("Ακύρωση",null).show();}).show();return true;});
+    }
+    private void chooseExistingStoreColor(long id,String name,String folder){
+        final String[] labels={"Μπλε","Πράσινο","Μωβ","Πορτοκαλί","Τιρκουάζ","Ροζ","Κόκκινο","Πετρόλ","Κίτρινο","Γκρι"};
+        final int[] colors={0xFF2F6FED,0xFF0FA779,0xFF6254E8,0xFFF07818,0xFF0EA5B7,0xFFE13B8B,0xFFE04444,0xFF087F8C,0xFFE0A000,0xFF596579};
+        new AlertDialog.Builder(this).setTitle("Αλλαγή χρώματος").setItems(labels,(d,w)->{db.updateStoreColor(id,colors[w]);stores(currentFolderId,currentFolderName);}).setNegativeButton("Ακύρωση",null).show();
+    }
+    private void openMaps(String name,boolean has,double lat,double lon){
+        Uri uri=has?Uri.parse("google.navigation:q="+lat+","+lon):Uri.parse("https://www.google.com/maps/search/?api=1&query="+Uri.encode(name));
+        Intent intent=new Intent(Intent.ACTION_VIEW,uri);intent.setPackage("com.google.android.apps.maps");
+        try{startActivity(intent);}catch(Exception e){intent.setPackage(null);try{startActivity(intent);}catch(Exception ex){toast("Δεν βρέθηκε εφαρμογή χαρτών.");}}
+    }
+    private void movement(long id,String name,String folder){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(4));
+        panel.addView(text(name,18,true,0xFF20242C));panel.addView(text(dateFmt.format(new Date()),13,false,0xFF777F8B));
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(64));ap.topMargin=dp(14);panel.addView(actions,ap);
+        Button arrival=new Button(this);arrival.setText("Άφιξη");arrival.setAllCaps(false);arrival.setTextColor(Color.WHITE);arrival.setTextSize(17);arrival.setBackground(shape(0xFF16A36A,16));actions.addView(arrival,new LinearLayout.LayoutParams(0,-1,1));
+        View gap=new View(this);actions.addView(gap,new LinearLayout.LayoutParams(dp(10),1));
+        Button departure=new Button(this);departure.setText("Αναχώρηση");departure.setAllCaps(false);departure.setTextColor(Color.WHITE);departure.setTextSize(17);departure.setBackground(shape(0xFFED8A20,16));actions.addView(departure,new LinearLayout.LayoutParams(0,-1,1));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Επιλογή κίνησης").setView(panel).setNegativeButton("Ακύρωση",null).create();
+        arrival.setOnClickListener(v->{dialog.dismiss();record(id,name,folder,"ΑΦΙΞΗ");});
+        departure.setOnClickListener(v->{dialog.dismiss();record(id,name,folder,"ΑΝΑΧΩΡΗΣΗ");});
+        dialog.show();
+    }
     private void record(long id,String name,String folder,String type){
         if(!"ΑΦΙΞΗ".equals(type)){db.addRecord(id,name,folder,type,System.currentTimeMillis(),null,null);toast("Καταγράφηκε η αναχώρηση.");return;}
         Cursor saved=db.query("SELECT latitude,longitude FROM stores WHERE id=?",new String[]{String.valueOf(id)});
