@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
             if(column==0){row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(12);root.addView(row,rp);}
             long id=c.getLong(0);String name=c.getString(1);int color=c.getInt(2);
             LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(dp(18),dp(16),dp(12),dp(14));tile.setBackground(shape(color,22));
-            TextView icon=text("▱",31,true,Color.WHITE);tile.addView(icon);
+            ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_folder);icon.setColorFilter(Color.WHITE);LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(34),dp(34));tile.addView(icon,iconParams);
             TextView title=text(name,16,true,Color.WHITE);title.setMaxLines(2);title.setPadding(0,dp(8),0,dp(5));tile.addView(title);
             tile.addView(text(folderEditMode?"✎  Επεξεργασία":"›  Άνοιγμα",13,false,0xFFEAF2FF));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(126),1f);if(column==0)lp.rightMargin=dp(6);else lp.leftMargin=dp(6);row.addView(tile,lp);
