@@ -7,15 +7,16 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 public final class Database extends SQLiteOpenHelper {
-    public Database(Context context) { super(context, "dromologio.db", null, 1); }
+    public Database(Context context) { super(context, "dromologio.db", null, 2); }
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)");
+        db.execSQL("CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, color INTEGER NOT NULL DEFAULT -14575886)");
         db.execSQL("CREATE TABLE stores(id INTEGER PRIMARY KEY AUTOINCREMENT, folder_id INTEGER NOT NULL, name TEXT NOT NULL, latitude REAL, longitude REAL, UNIQUE(folder_id,name), FOREIGN KEY(folder_id) REFERENCES folders(id) ON DELETE CASCADE)");
         db.execSQL("CREATE TABLE records(id INTEGER PRIMARY KEY AUTOINCREMENT, store_id INTEGER NOT NULL, store_name TEXT NOT NULL, folder_name TEXT NOT NULL, type TEXT NOT NULL, timestamp INTEGER NOT NULL, latitude REAL, longitude REAL)");
     }
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { if (oldVersion < 2) db.execSQL("ALTER TABLE folders ADD COLUMN color INTEGER NOT NULL DEFAULT -14575886"); }
     public Cursor query(String sql, String[] args) { return getReadableDatabase().rawQuery(sql, args); }
-    public long addFolder(String name) { ContentValues v=new ContentValues(); v.put("name",name.trim()); return getWritableDatabase().insert("folders",null,v); }
+    public long addFolder(String name, int color) { ContentValues v=new ContentValues(); v.put("name",name.trim()); v.put("color",color); return getWritableDatabase().insert("folders",null,v); }
+    public void updateFolderColor(long id, int color) { ContentValues v=new ContentValues(); v.put("color",color); getWritableDatabase().update("folders",v,"id=?",new String[]{String.valueOf(id)}); }
     public long addStore(long folderId,String name) { ContentValues v=new ContentValues(); v.put("folder_id",folderId); v.put("name",name.trim()); return getWritableDatabase().insert("stores",null,v); }
     public void renameFolder(long id,String name) { ContentValues v=new ContentValues(); v.put("name",name.trim()); getWritableDatabase().update("folders",v,"id=?",new String[]{String.valueOf(id)}); }
     public void renameStore(long id,String name) { ContentValues v=new ContentValues(); v.put("name",name.trim()); getWritableDatabase().update("stores",v,"id=?",new String[]{String.valueOf(id)}); }
