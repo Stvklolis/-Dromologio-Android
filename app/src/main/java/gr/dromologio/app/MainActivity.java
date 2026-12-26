@@ -46,7 +46,42 @@ public class MainActivity extends Activity {
     private void card(String title,String detail,Runnable action){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(16),dp(14),dp(16),dp(14));c.setBackground(shape(Color.WHITE,18));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);root.addView(c,p);c.addView(text(title,17,true,0xFF20242C));if(detail!=null)c.addView(text(detail,13,false,0xFF78808B));c.setOnClickListener(v->action.run());}
     private void input(String title,String hint,TextAction done){EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);new AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("Αποθήκευση",(d,w)->{String s=e.getText().toString().trim();if(!s.isEmpty())done.accept(s);}).setNegativeButton("Ακύρωση",null).show();}
     private void home(){base("ΔΡΟΜΟΛΟΓΙΟ","Καταγραφή αφίξεων και αναχωρήσεων");button("＋  Εισαγωγή Στοιχείων",0xFF2563EB,this::folders);button("⌕  Εύρεση Στοιχείων",0xFFFFFFFF,()->{dateSearch();});button("▣  Καταστήματα",0xFF0FA779,this::allStores);button("▤  Διαχείριση / Διαγραφή",0xFFFFFFFF,this::manage);button("⇧  Αντίγραφο Ασφαλείας",0xFF5B63D8,this::backupMenu);}
-    private void folders(){base("Εισαγωγή Στοιχείων","Επιλέξτε φάκελο");button("＋  Νέος φάκελος",0xFF2563EB,()->input("Όνομα φακέλου","π.χ. ΔΡΟΜΟΛΟΓΙΟ 1",n->{try{db.addFolder(n);folders();}catch(Exception e){toast("Υπάρχει ήδη φάκελος με αυτό το όνομα.");}}));Cursor c=db.query("SELECT id,name FROM folders ORDER BY name",null);while(c.moveToNext()){long id=c.getLong(0);String name=c.getString(1);card("▰  "+name,"Άνοιγμα φακέλου · παρατεταμένο πάτημα για επεξεργασία",()->{currentFolderId=id;currentFolderName=name;stores(id,name);}); View last=root.getChildAt(root.getChildCount()-1); last.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Μετονομασία","Διαγραφή"},(d,w)->{if(w==0)input("Νέο όνομα φακέλου",name,n->{try{db.renameFolder(id,n);folders();}catch(Exception e){toast("Το όνομα χρησιμοποιείται ήδη.");}});else new AlertDialog.Builder(this).setMessage("Να διαγραφεί ο φάκελος και τα καταστήματα/καταγραφές του;").setPositiveButton("Διαγραφή",(x,y)->{db.deleteFolder(id);folders();}).setNegativeButton("Ακύρωση",null).show();}).show();return true;});}c.close();button("←  Αρχική",0xFF64748B,this::home);}
+    private boolean folderEditMode=false;
+    private void folders(){
+        base("Εισαγωγή Στοιχείων","Επιλέξτε φάκελο");
+        LinearLayout top=new LinearLayout(this);top.setOrientation(LinearLayout.HORIZONTAL);top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView add=text("＋ Νέος φάκελος",15,true,0xFF2563EB);add.setPadding(dp(12),dp(10),dp(12),dp(10));add.setOnClickListener(v->input("Όνομα φακέλου","π.χ. ΔΡΟΜΟΛΟΓΙΟ 1",n->chooseFolderColor(n,0xFF2563EB,true,0)));top.addView(add,new LinearLayout.LayoutParams(0,-2,1));
+        TextView edit=text(folderEditMode?"Τέλος":"Επεξεργασία",14,true,0xFF20242C);edit.setPadding(dp(14),dp(10),dp(14),dp(10));edit.setBackground(shape(0xFFE9EDF3,24));edit.setOnClickListener(v->{folderEditMode=!folderEditMode;folders();});top.addView(edit);root.addView(top);space(10);
+        android.widget.GridLayout grid=new android.widget.GridLayout(this);grid.setColumnCount(2);grid.setUseDefaultMargins(false);root.addView(grid,new LinearLayout.LayoutParams(-1,-2));
+        Cursor c=db.query("SELECT id,name,color FROM folders ORDER BY name",null);
+        while(c.moveToNext()){
+            long id=c.getLong(0);String name=c.getString(1);int color=c.getInt(2);
+            LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(dp(18),dp(16),dp(12),dp(14));tile.setBackground(shape(color,22));
+            TextView icon=text("▱",31,true,Color.WHITE);tile.addView(icon);
+            TextView title=text(name,16,true,Color.WHITE);title.setMaxLines(2);title.setPadding(0,dp(8),0,dp(5));tile.addView(title);
+            tile.addView(text(folderEditMode?"✎  Επεξεργασία":"›  Άνοιγμα",13,false,0xFFEAF2FF));
+            android.widget.GridLayout.LayoutParams lp=new android.widget.GridLayout.LayoutParams();lp.width=0;lp.height=dp(126);lp.columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f);lp.setMargins(dp(5),dp(5),dp(5),dp(5));grid.addView(tile,lp);
+            tile.setOnClickListener(v->{if(folderEditMode){folderOptions(id,name,color);}else{currentFolderId=id;currentFolderName=name;stores(id,name);}});
+            tile.setOnLongClickListener(v->{folderOptions(id,name,color);return true;});
+        }
+        c.close();button("←  Αρχική",0xFF64748B,this::home);
+    }
+    private void folderOptions(long id,String name,int color){
+        new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Αλλαγή χρώματος","Μετονομασία","Διαγραφή"},(d,w)->{
+            if(w==0)chooseFolderColor(name,color,false,id);
+            else if(w==1)input("Νέο όνομα φακέλου",name,n->{try{db.renameFolder(id,n);folders();}catch(Exception e){toast("Το όνομα χρησιμοποιείται ήδη.");}});
+            else new AlertDialog.Builder(this).setMessage("Να διαγραφεί ο φάκελος και τα καταστήματα/καταγραφές του;").setPositiveButton("Διαγραφή",(x,y)->{db.deleteFolder(id);folders();}).setNegativeButton("Ακύρωση",null).show();
+        }).show();
+    }
+    private void chooseFolderColor(String name,int initial,boolean create,long id){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(8),dp(18),dp(4));
+        TextView preview=text("Προεπισκόπηση φακέλου",16,true,Color.WHITE);preview.setGravity(Gravity.CENTER);preview.setPadding(dp(10),dp(16),dp(10),dp(16));preview.setBackground(shape(initial,18));panel.addView(preview);
+        SeekBar[] bars=new SeekBar[3];String[] labels={"Κόκκινο","Πράσινο","Μπλε"};int[] values={Color.red(initial),Color.green(initial),Color.blue(initial)};
+        for(int i=0;i<3;i++){TextView label=text(labels[i],13,true,0xFF30343B);panel.addView(label);bars[i]=new SeekBar(this);bars[i].setMax(255);bars[i].setProgress(values[i]);panel.addView(bars[i]);}
+        Runnable update=()->{int color=Color.rgb(bars[0].getProgress(),bars[1].getProgress(),bars[2].getProgress());preview.setBackground(shape(color,18));};
+        for(SeekBar bar:bars)bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){update.run();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+        new AlertDialog.Builder(this).setTitle("Επιλογή χρώματος").setView(panel).setPositiveButton("Αποθήκευση",(d,w)->{int color=Color.rgb(bars[0].getProgress(),bars[1].getProgress(),bars[2].getProgress());if(create){try{db.addFolder(name,color);}catch(Exception e){toast("Υπάρχει ήδη φάκελος με αυτό το όνομα.");}}else db.updateFolderColor(id,color);folders();}).setNegativeButton("Ακύρωση",null).show();
+    }
     private void stores(long folderId,String folder){base(folder,"Επιλέξτε κατάστημα");button("＋  Νέο κατάστημα",0xFF2563EB,()->input("Όνομα καταστήματος","Όνομα",n->{try{db.addStore(folderId,n);stores(folderId,folder);}catch(Exception e){toast("Το κατάστημα υπάρχει ήδη σε αυτόν τον φάκελο.");}}));Cursor c=db.query("SELECT id,name,latitude,longitude FROM stores WHERE folder_id=? ORDER BY name",new String[]{String.valueOf(folderId)});while(c.moveToNext()){long id=c.getLong(0);String name=c.getString(1);String coords=c.isNull(2)?"Δεν έχει αποθηκευτεί θέση":c.getDouble(2)+", "+c.getDouble(3);card(name,coords,()->movement(id,name,folder)); View last=root.getChildAt(root.getChildCount()-1); last.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Μετονομασία","Διαγραφή"},(d,w)->{if(w==0)input("Νέο όνομα καταστήματος",name,n->{try{db.renameStore(id,n);stores(folderId,folder);}catch(Exception e){toast("Το όνομα χρησιμοποιείται ήδη.");}});else new AlertDialog.Builder(this).setMessage("Να διαγραφεί το κατάστημα και οι καταγραφές του;").setPositiveButton("Διαγραφή",(x,y)->{db.deleteStore(id);stores(folderId,folder);}).setNegativeButton("Ακύρωση",null).show();}).show();return true;});}c.close();button("←  Φάκελοι",0xFF64748B,this::folders);}
     private void movement(long id,String name,String folder){new AlertDialog.Builder(this).setTitle(name).setMessage("Επιλέξτε τύπο κίνησης\n"+dateFmt.format(new Date())).setPositiveButton("✈  Άφιξη",(d,w)->record(id,name,folder,"ΑΦΙΞΗ")).setNegativeButton("Αναχώρηση",(d,w)->record(id,name,folder,"ΑΝΑΧΩΡΗΣΗ")).setNeutralButton("Ακύρωση",null).show();}
     private void record(long id,String name,String folder,String type){
