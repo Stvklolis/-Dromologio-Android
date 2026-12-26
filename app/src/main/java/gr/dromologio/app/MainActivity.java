@@ -66,6 +66,12 @@ public class MainActivity extends Activity {
             tile.setOnLongClickListener(v->{folderOptions(id,name,color);return true;});
             column=(column+1)%2;
         }
+        if(column==1 && row!=null){
+            View emptyCell=new View(this);
+            LinearLayout.LayoutParams emptyParams=new LinearLayout.LayoutParams(0,dp(126),1f);
+            emptyParams.leftMargin=dp(6);
+            row.addView(emptyCell,emptyParams);
+        }
         c.close();button("←  Αρχική",0xFF64748B,this::home);
     }
     private void folderOptions(long id,String name,int color){
