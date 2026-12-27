@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private long currentFolderId;
     private String currentFolderName="";
-    private static final int REQ_LOCATION=41, CREATE_BACKUP=42, RESTORE_BACKUP=43;
+    private static final int REQ_LOCATION=41, CREATE_BACKUP=42, RESTORE_BACKUP=43, CREATE_REPORT_PDF=44, CREATE_REPORT_XLSX=45;
     private final SimpleDateFormat dateFmt=new SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault());
 
     @Override public void onCreate(Bundle state) { super.onCreate(state); db=new Database(this); home(); }
@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private Button button(String label,int color,Runnable action){Button b=new Button(this);b.setText(label);b.setTextSize(16);b.setTextColor(color==Color.WHITE?0xFF20242C:Color.WHITE);b.setAllCaps(false);b.setBackground(shape(color,18));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(62));p.bottomMargin=dp(12);root.addView(b,p);b.setOnClickListener(v->action.run());return b;}
     private void card(String title,String detail,Runnable action){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(16),dp(14),dp(16),dp(14));c.setBackground(shape(Color.WHITE,18));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);root.addView(c,p);c.addView(text(title,17,true,0xFF20242C));if(detail!=null)c.addView(text(detail,13,false,0xFF78808B));c.setOnClickListener(v->action.run());}
     private void input(String title,String hint,TextAction done){EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);new AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("Αποθήκευση",(d,w)->{String s=e.getText().toString().trim();if(!s.isEmpty())done.accept(s);}).setNegativeButton("Ακύρωση",null).show();}
-    private void home(){base("ΔΡΟΜΟΛΟΓΙΟ","Καταγραφή αφίξεων και αναχωρήσεων");button("＋  Εισαγωγή Στοιχείων",0xFF2563EB,this::folders);button("⌕  Εύρεση Στοιχείων",0xFFFFFFFF,()->{dateSearch();});button("▣  Καταστήματα",0xFF0FA779,this::allStores);button("▤  Διαχείριση / Διαγραφή",0xFFFFFFFF,this::manage);button("⇧  Αντίγραφο Ασφαλείας",0xFF5B63D8,this::backupMenu);}
+    private void home(){base("ΔΡΟΜΟΛΟΓΙΟ","Καταγραφή αφίξεων και αναχωρήσεων");button("＋  Εισαγωγή Στοιχείων",0xFF2563EB,this::folders);button("⌕  Εύρεση Στοιχείων",0xFFFFFFFF,()->{dateSearch();});button("▣  Καταστήματα",0xFF0FA779,this::allStores);button("▤  Διαχείριση / Διαγραφή",0xFFFFFFFF,this::manage);button("▦  Αναφορά ημέρας",0xFF0F766E,this::reportDatePrompt);button("⇧  Αντίγραφο Ασφαλείας",0xFF5B63D8,this::backupMenu);}
     private boolean folderEditMode=false;
     private void folders(){
         base("Εισαγωγή Στοιχείων","Επιλέξτε φάκελο");
@@ -170,9 +170,138 @@ public class MainActivity extends Activity {
     private void showStores(String filter){Cursor c=db.query("SELECT s.id,s.name,s.latitude,s.longitude,f.name,s.color,s.folder_id FROM stores s JOIN folders f ON f.id=s.folder_id ORDER BY s.name",null);int count=0;while(c.moveToNext()){long id=c.getLong(0);String name=c.getString(1),folder=c.getString(4);if(!name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))continue;boolean has=!c.isNull(2)&&!c.isNull(3);double lat=has?c.getDouble(2):0d,lon=has?c.getDouble(3):0d;int color=c.getInt(5);long folderId=c.getLong(6);count++;storeCard(folderId,id,name,folder,has,lat,lon,color,false);}c.close();if(count==0)root.addView(text("Δεν βρέθηκαν καταστήματα.",15,false,0xFF777777));}
     private void manage(){base("Διαχείριση / Διαγραφή","Όλες οι εγγραφές");Cursor c=db.query("SELECT id,store_name,folder_name,type,timestamp FROM records ORDER BY timestamp DESC",null);root.addView(text(c.getCount()+" εγγραφές συνολικά",15,false,0xFF777777));while(c.moveToNext()){long id=c.getLong(0);String n=c.getString(1),f=c.getString(2),t=c.getString(3),dt=dateFmt.format(new Date(c.getLong(4)));card(n+" · "+t,f+" · "+dt,()->new AlertDialog.Builder(this).setTitle("Διαγραφή εγγραφής;").setMessage(n+"\n"+dt).setPositiveButton("Διαγραφή",(d,w)->{db.deleteRecord(id);manage();}).setNegativeButton("Ακύρωση",null).show());}c.close();button("←  Αρχική",0xFF64748B,this::home);}
     private void backupMenu(){new AlertDialog.Builder(this).setTitle("Αντίγραφο ασφαλείας").setItems(new String[]{"Δημιουργία αντιγράφου ZIP","Επαναφορά από αντίγραφο ZIP"},(d,w)->{if(w==0){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"Dromologio-Backup.zip");startActivityForResult(i,CREATE_BACKUP);}else{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("application/zip");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,RESTORE_BACKUP);}}).show();}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null)return;try{if(request==CREATE_BACKUP)exportBackup(data.getData());if(request==RESTORE_BACKUP)new AlertDialog.Builder(this).setTitle("Επαναφορά αντιγράφου").setMessage("Θέλετε να αντικατασταθούν τα υπάρχοντα δεδομένα; Επιλέξτε Ναι για αντικατάσταση ή Όχι για ακύρωση.").setPositiveButton("Ναι, αντικατάσταση",(d,w)->importBackup(data.getData())).setNegativeButton("Όχι",null).show();}catch(Exception e){toast("Σφάλμα αρχείου: "+e.getMessage());}}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null)return;try{if(request==CREATE_BACKUP)exportBackup(data.getData());if(request==CREATE_REPORT_PDF)exportDailyPdf(data.getData());if(request==CREATE_REPORT_XLSX)exportDailyXlsx(data.getData());if(request==RESTORE_BACKUP)new AlertDialog.Builder(this).setTitle("Επαναφορά αντιγράφου").setMessage("Θέλετε να αντικατασταθούν τα υπάρχοντα δεδομένα; Επιλέξτε Ναι για αντικατάσταση ή Όχι για ακύρωση.").setPositiveButton("Ναι, αντικατάσταση",(d,w)->importBackup(data.getData())).setNegativeButton("Όχι",null).show();}catch(Exception e){toast("Σφάλμα αρχείου: "+e.getMessage());}}
     private void exportBackup(Uri uri)throws Exception{try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(getContentResolver().openOutputStream(uri));FileInputStream in=new FileInputStream(getDatabasePath("dromologio.db"))){z.putNextEntry(new java.util.zip.ZipEntry("dromologio.db"));byte[] b=new byte[8192];int n;while((n=in.read(b))>0)z.write(b,0,n);z.closeEntry();}toast("Το αντίγραφο ZIP δημιουργήθηκε.");}
     private void importBackup(Uri uri){try{File tmp=new File(getCacheDir(),"restore.zip");try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}File dbFile=getDatabasePath("dromologio.db");File candidate=new File(getCacheDir(),"restored.db");try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(new FileInputStream(tmp))){java.util.zip.ZipEntry e=z.getNextEntry();if(e==null||!"dromologio.db".equals(e.getName()))throw new IOException("Μη έγκυρο αντίγραφο");try(FileOutputStream out=new FileOutputStream(candidate)){byte[] b=new byte[8192];int n;while((n=z.read(b))>0)out.write(b,0,n);}}db.close();if(!candidate.renameTo(dbFile)){try(InputStream in=new FileInputStream(candidate);OutputStream out=new FileOutputStream(dbFile)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}}db=new Database(this);toast("Η επαναφορά ολοκληρώθηκε.");home();}catch(Exception e){toast("Αποτυχία επαναφοράς: "+e.getMessage());}}
+
+    private static final class ReportEntry {
+        final long storeId, timestamp;
+        final String store, folder, type;
+        long durationMillis;
+        ReportEntry(long id,String n,String f,String t,long time){storeId=id;store=n;folder=f;type=t;timestamp=time;}
+    }
+    private String reportDate="";
+    private List<ReportEntry> buildDailyReport(String date)throws Exception{
+        java.util.Date parsed=new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault()).parse(date);
+        Calendar cal=Calendar.getInstance();cal.setTime(parsed);cal.set(Calendar.HOUR_OF_DAY,0);cal.set(Calendar.MINUTE,0);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);
+        long from=cal.getTimeInMillis();cal.add(Calendar.DAY_OF_MONTH,1);long to=cal.getTimeInMillis();
+        Cursor c=db.query("SELECT store_id,store_name,folder_name,type,timestamp FROM records WHERE timestamp>=? AND timestamp<? ORDER BY timestamp ASC",new String[]{String.valueOf(from),String.valueOf(to)});
+        ArrayList<ReportEntry> entries=new ArrayList<>();HashMap<Long,Long> arrivals=new HashMap<>();
+        long total=0;
+        while(c.moveToNext()){
+            ReportEntry e=new ReportEntry(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4));
+            if("ΑΦΙΞΗ".equals(e.type))arrivals.put(e.storeId,e.timestamp);
+            else if("ΑΝΑΧΩΡΗΣΗ".equals(e.type)&&arrivals.containsKey(e.storeId)){
+                e.durationMillis=Math.max(0,e.timestamp-arrivals.remove(e.storeId));total+=e.durationMillis;
+            }
+            entries.add(e);
+        }
+        c.close();
+        // Keep unmatched arrivals visible; their duration is reported as pending.
+        return entries;
+    }
+    private String durationText(long millis){
+        if(millis<=0)return "—";
+        long minutes=millis/60000;return (minutes/60)+" ώ. "+(minutes%60)+" λεπ.";
+    }
+    private void reportDatePrompt(){
+        input("Αναφορά ημέρας","Ημερομηνία dd/MM/yyyy",date->{
+            try{new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault()).setLenient(false).parse(date);reportDate=date;showDailyReport();}
+            catch(Exception e){toast("Μη έγκυρη ημερομηνία. Χρησιμοποιήστε dd/MM/yyyy.");}
+        });
+    }
+    private void showDailyReport(){
+        try{
+            List<ReportEntry> entries=buildDailyReport(reportDate);
+            base("Αναφορά ημέρας",reportDate);
+            if(entries.isEmpty())root.addView(text("Δεν υπάρχουν καταγραφές για αυτή την ημερομηνία.",15,false,0xFF777F8B));
+            long total=0;HashMap<Long,Long> arrivals=new HashMap<>();
+            for(ReportEntry e:entries){
+                String detail=e.folder+" · "+dateFmt.format(new Date(e.timestamp));
+                if("ΑΦΙΞΗ".equals(e.type))arrivals.put(e.storeId,e.timestamp);
+                else if(arrivals.containsKey(e.storeId)){long duration=e.timestamp-arrivals.remove(e.storeId);total+=duration;detail+=" · Παραμονή: "+durationText(duration);}
+                card(e.store+" · "+e.type,detail,null);
+            }
+            long open=arrivals.size();
+            space(8);card("Συνολική διάρκεια παραμονής",durationText(total),null);
+            if(open>0)root.addView(text(open+" άφιξη/αφίξεις χωρίς αντίστοιχη αναχώρηση.",13,false,0xFF9A5B12));
+            button("Εξαγωγή PDF",0xFFB91C1C,()->createReportFile(CREATE_REPORT_PDF));
+            button("Εξαγωγή Excel (.xlsx)",0xFF16834A,()->createReportFile(CREATE_REPORT_XLSX));
+            button("←  Αρχική",0xFF64748B,this::home);
+        }catch(Exception e){toast("Δεν ήταν δυνατή η δημιουργία αναφοράς.");}
+    }
+    private void createReportFile(int request){
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
+        if(request==CREATE_REPORT_PDF){i.setType("application/pdf");i.putExtra(Intent.EXTRA_TITLE,"Dromologio-"+reportDate.replace('/','-')+".pdf");}
+        else{i.setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");i.putExtra(Intent.EXTRA_TITLE,"Dromologio-"+reportDate.replace('/','-')+".xlsx");}
+        startActivityForResult(i,request);
+    }
+    private String xml(String value){
+        return value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;");
+    }
+    private void exportDailyPdf(Uri uri){
+        android.graphics.pdf.PdfDocument pdf=new android.graphics.pdf.PdfDocument();
+        android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);paint.setTextSize(11);
+        try{
+            List<ReportEntry> entries=buildDailyReport(reportDate);int pageNo=1,y=55;
+            android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,pageNo).create());
+            android.graphics.Canvas canvas=page.getCanvas();paint.setTextSize(18);paint.setTypeface(android.graphics.Typeface.create("sans-serif",1));canvas.drawText("DROMOLOGIO - DAILY REPORT",36,y,paint);
+            y+=28;paint.setTextSize(12);paint.setTypeface(android.graphics.Typeface.DEFAULT);canvas.drawText("Date: "+reportDate,36,y,paint);y+=28;
+            canvas.drawText("Time       Store                         Folder             Event       Stay",36,y,paint);y+=18;
+            HashMap<Long,Long> arrivals=new HashMap<>();long total=0;
+            for(ReportEntry e:entries){
+                String stay="";
+                if("ΑΦΙΞΗ".equals(e.type))arrivals.put(e.storeId,e.timestamp);
+                else if(arrivals.containsKey(e.storeId)){long duration=e.timestamp-arrivals.remove(e.storeId);total+=duration;stay=durationText(duration);}
+                String line=new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(e.timestamp))+"   "+e.store+"   "+e.folder+"   "+e.type+"   "+stay;
+                if(y>800){pdf.finishPage(page);pageNo++;page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,pageNo).create());canvas=page.getCanvas();y=45;}
+                canvas.drawText(line.length()>92?line.substring(0,92):line,36,y,paint);y+=18;
+            }
+            y+=22;paint.setTypeface(android.graphics.Typeface.create("sans-serif",1));canvas.drawText("Total stay time: "+durationText(total),36,y,paint);
+            pdf.finishPage(page);
+            try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Cannot open destination");pdf.writeTo(out);}
+            toast("Το PDF δημιουργήθηκε.");
+        }catch(Exception e){toast("Σφάλμα δημιουργίας PDF: "+e.getMessage());}finally{pdf.close();}
+    }
+    private void zipText(java.util.zip.ZipOutputStream zip,String path,String content)throws IOException{
+        zip.putNextEntry(new java.util.zip.ZipEntry(path));zip.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();
+    }
+    private void exportDailyXlsx(Uri uri){
+        try{
+            List<ReportEntry> entries=buildDailyReport(reportDate);StringBuilder sheet=new StringBuilder();
+            sheet.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+            int row=1;String[] headers={"Ώρα","Κατάστημα","Φάκελος","Κίνηση","Διάρκεια παραμονής"};
+            sheetRow(sheet,row++,headers);
+            HashMap<Long,Long> arrivals=new HashMap<>();long total=0;
+            for(ReportEntry e:entries){
+                String stay="";
+                if("ΑΦΙΞΗ".equals(e.type))arrivals.put(e.storeId,e.timestamp);
+                else if(arrivals.containsKey(e.storeId)){long duration=e.timestamp-arrivals.remove(e.storeId);total+=duration;stay=durationText(duration);}
+                sheetRow(sheet,row++,new String[]{new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(e.timestamp)),e.store,e.folder,e.type,stay});
+            }
+            sheetRow(sheet,row,new String[]{"","","","Συνολική διάρκεια",durationText(total)});
+            sheet.append("</sheetData></worksheet>");
+            try(OutputStream raw=getContentResolver().openOutputStream(uri)){
+                if(raw==null)throw new IOException("Cannot open destination");
+                java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(raw);
+                zipText(zip,"[Content_Types].xml","<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>");
+                zipText(zip,"_rels/.rels","<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+                zipText(zip,"xl/workbook.xml","<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Αναφορά ημέρας\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+                zipText(zip,"xl/_rels/workbook.xml.rels","<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+                zipText(zip,"xl/worksheets/sheet1.xml",sheet.toString());zip.finish();zip.close();
+            }
+            toast("Το αρχείο Excel δημιουργήθηκε.");
+        }catch(Exception e){toast("Σφάλμα δημιουργίας Excel: "+e.getMessage());}
+    }
+    private void sheetRow(StringBuilder out,int row,String[] values){
+        out.append("<row r=\"").append(row).append("\">");
+        for(int i=0;i<values.length;i++){
+            String col="";int n=i+1;while(n>0){int rem=(n-1)%26;col=(char)('A'+rem)+col;n=(n-1)/26;}
+            out.append("<c r=\"").append(col).append(row).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">").append(xml(values[i])).append("</t></is></c>");
+        }
+        out.append("</row>");
+    }
+
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     @Override protected void onDestroy(){if(db!=null)db.close();super.onDestroy();}
 }
