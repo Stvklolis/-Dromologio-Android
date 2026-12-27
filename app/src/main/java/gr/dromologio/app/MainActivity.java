@@ -124,8 +124,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.bottomMargin=dp(10);root.addView(box,bp);
         TextView title=text("▣  "+name,17,true,Color.WHITE);box.addView(title);
         TextView detail=text(folder+" · "+(has?"Θέση αποθηκευμένη":"Χωρίς θέση GPS"),12,false,0xFFF0F4FA);detail.setPadding(0,dp(4),0,dp(8));box.addView(detail);
-        title.setOnClickListener(v->openMaps(name,has,lat,lon));detail.setOnClickListener(v->openMaps(name,has,lat,lon));box.setOnClickListener(v->openMaps(name,has,lat,lon));
-        if(showMovement){Button movement=new Button(this);movement.setText("Άφιξη / Αναχώρηση");movement.setAllCaps(false);movement.setTextColor(0xFF20242C);movement.setBackground(shape(Color.WHITE,14));box.addView(movement,new LinearLayout.LayoutParams(-1,dp(46)));movement.setOnClickListener(v->movement(id,name,folder));}
+        Runnable openStoreAction=()->{if(showMovement)movement(id,name,folder);else openMaps(name,has,lat,lon);};
+        title.setOnClickListener(v->openStoreAction.run());detail.setOnClickListener(v->openStoreAction.run());box.setOnClickListener(v->openStoreAction.run());
         box.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Αλλαγή χρώματος","Μετονομασία","Διαγραφή"},(d,w)->{if(w==0)chooseExistingStoreColor(id,name,folder);else if(w==1)input("Νέο όνομα καταστήματος",name,n->{try{db.renameStore(id,n);stores(folderId,folder);}catch(Exception e){toast("Το όνομα χρησιμοποιείται ήδη.");}});else new AlertDialog.Builder(this).setMessage("Να διαγραφεί το κατάστημα και οι καταγραφές του;").setPositiveButton("Διαγραφή",(x,y)->{db.deleteStore(id);stores(currentFolderId,currentFolderName);}).setNegativeButton("Ακύρωση",null).show();}).show();return true;});
     }
     private void chooseExistingStoreColor(long id,String name,String folder){
