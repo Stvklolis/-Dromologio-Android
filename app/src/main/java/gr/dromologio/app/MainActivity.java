@@ -206,7 +206,7 @@ public class MainActivity extends Activity {
     }
     private void reportDatePrompt(){
         input("Αναφορά ημέρας","Ημερομηνία dd/MM/yyyy",date->{
-            try{new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault()).setLenient(false).parse(date);reportDate=date;showDailyReport();}
+            try{SimpleDateFormat parser=new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault());parser.setLenient(false);parser.parse(date);reportDate=date;showDailyReport();}
             catch(Exception e){toast("Μη έγκυρη ημερομηνία. Χρησιμοποιήστε dd/MM/yyyy.");}
         });
     }
